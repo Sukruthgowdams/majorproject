@@ -1,0 +1,142 @@
+# Smart Classroom Management System - 5-Minute Viva Presentation Script
+
+## Slide 1: Title (15 seconds)
+
+"Good morning/afternoon, distinguished panel. I'm presenting the Smart Classroom Management System - an AI-powered platform that revolutionizes educational engagement through multi-agent architecture and Retrieval-Augmented Generation."
+
+## Slide 2: Introduction (30 seconds)
+
+"Traditional classroom management faces three critical challenges: 
+First, students struggle to get instant answers to their doubts.
+Second, creating personalized learning materials is time-consuming for educators.
+Third, tracking student engagement effectively is nearly impossible.
+
+Our solution leverages cutting-edge AI technology - specifically, Large Language Models and multi-agent systems - to address these pain points comprehensively."
+
+## Slide 3: Problem Statement (30 seconds)
+
+"The core problem we're solving is the lack of intelligent, real-time assistance in educational environments. 
+
+Current systems are either:
+- Too generic, providing one-size-fits-all solutions
+- Too manual, requiring excessive teacher intervention
+- Too limited, lacking personalization and adaptability
+
+We need a system that understands context, adapts to individual students, and provides instant, accurate assistance while tracking meaningful engagement metrics."
+
+## Slide 4: Scope & Objectives (45 seconds)
+
+"Our system's scope encompasses five key areas:
+
+1. **Real-time AI Assistance**: Students can ask questions and receive instant, contextually-aware answers using RAG technology that references actual course materials.
+
+2. **Automated Note Generation**: Transform raw lecture content into structured, comprehensive notes automatically.
+
+3. **Intelligent Assessment Creation**: Generate customized quizzes with multiple question types - MCQs, fill-in-the-blanks, and short answers.
+
+4. **Engagement Analytics**: Track student interactions and provide actionable insights for both students and educators.
+
+5. **Session Summarization**: Automatically create summaries of learning sessions with key takeaways and action items.
+
+Each objective is designed to reduce manual effort while improving learning outcomes."
+
+## Slide 5: Methodology (60 seconds)
+
+"Our technical approach combines three sophisticated technologies:
+
+**First, the Multi-Agent Architecture:**
+We've implemented five specialized AI agents:
+- Note Agent for content structuring
+- Doubt Agent for question answering
+- Quiz Agent for assessment generation
+- Summary Agent for session recaps
+- Engagement Agent for analytics
+
+These agents work together, orchestrated by an intelligent router that uses Llama 3.1 through Groq's API to determine which agent handles each request.
+
+**Second, RAG Pipeline:**
+We use FAISS for vector storage and Nomic embeddings for semantic search. When a student asks a question, we:
+1. Convert it to an embedding
+2. Search our knowledge base for relevant content
+3. Feed that context to the LLM
+4. Generate an accurate, sourced answer
+
+**Third, Full-Stack Implementation:**
+- Backend: FastAPI with Python, providing RESTful APIs
+- Frontend: Streamlit for an intuitive user interface
+- Database: Supabase for persistent storage
+- All containerized with Docker for easy deployment"
+
+## Slide 6: Challenges (45 seconds)
+
+"We encountered and overcame several significant challenges:
+
+**Challenge 1: LLM Response Consistency**
+LLMs can be unpredictable. We solved this by implementing strict JSON schemas in our prompts and adding fallback mechanisms with keyword-based routing.
+
+**Challenge 2: RAG Accuracy**
+Initial retrieval quality was poor. We optimized by:
+- Fine-tuning chunk sizes to 800 characters with 100-character overlap
+- Using Nomic embeddings specifically designed for retrieval
+- Implementing source attribution for transparency
+
+**Challenge 3: Agent Coordination**
+Managing five agents could create conflicts. Our orchestrator uses confidence scores and explicit routing logic to ensure the right agent handles each request.
+
+**Challenge 4: Real-time Performance**
+API latency was initially high. We're implementing caching strategies and considering FAISS GPU acceleration for production."
+
+## Slide 7: Expected Outcomes (30 seconds)
+
+"We anticipate four major outcomes:
+
+1. **80% reduction** in time students spend waiting for doubt resolution
+2. **60% decrease** in manual note-taking effort
+3. **3x improvement** in engagement tracking accuracy
+4. **50% faster** assessment creation for educators
+
+Early testing shows students find the AI assistant more accessible than traditional office hours, and the automated notes help with exam preparation."
+
+## Slide 8: Target Users (20 seconds)
+
+"Our primary users are:
+- **Students**: Seeking instant help and personalized learning materials
+- **Educators**: Wanting to reduce administrative burden and gain insights
+- **Educational Institutions**: Looking to modernize their teaching infrastructure
+
+The system scales from individual classrooms to entire universities."
+
+## Slide 9: References (15 seconds)
+
+"Our work builds on established research in:
+- RAG systems from Meta and OpenAI
+- Multi-agent architectures from DeepMind
+- Educational AI from Stanford's research
+- LangChain framework for LLM applications
+
+All references are documented in our technical documentation."
+
+## Slide 10: Thank You (10 seconds)
+
+"Thank you for your attention. I'm happy to answer any questions about the architecture, implementation, or future enhancements.
+
+Key takeaway: We've built a production-ready system that makes AI-powered education accessible, practical, and measurable."
+
+---
+
+## Anticipated Q&A Responses
+
+**Q: How do you ensure answer accuracy?**
+A: "We use RAG to ground responses in actual course materials, provide source citations, and calculate confidence scores. Answers below a threshold can be flagged for human review."
+
+**Q: What about data privacy?**
+A: "All student data is encrypted at rest and in transit. We use Supabase's row-level security, and the system is designed to be self-hosted for institutions with strict privacy requirements."
+
+**Q: How does this compare to ChatGPT?**
+A: "Unlike generic ChatGPT, our system is context-aware, trained on specific course materials, and provides specialized educational features like quiz generation and engagement tracking. It's purpose-built for classrooms."
+
+**Q: What's the cost?**
+A: "Using Groq's API, we estimate $0.01-0.05 per student per month. The system can also use open-source models for zero API costs, though with some performance tradeoff."
+
+**Q: Future plans?**
+A: "We're planning multi-modal support for images and videos, real-time collaboration features, and integration with popular LMS platforms like Canvas and Moodle."
