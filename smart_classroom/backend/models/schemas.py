@@ -54,6 +54,13 @@ class QuizRequest(BaseModel):
     material_id: Optional[str] = Field(None, description="Base material ID")
 
 
+class ShortAnswerEvalRequest(BaseModel):
+    """Schema for AI-based short answer evaluation."""
+    question: str = Field(..., description="The quiz question")
+    sample_answer: str = Field(..., description="The expected/sample answer")
+    student_answer: str = Field(..., description="The student's submitted answer")
+
+
 class EngagementEvent(BaseModel):
     """Schema for engagement tracking."""
     student_id: str = Field(..., description="Student identifier")

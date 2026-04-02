@@ -258,9 +258,24 @@ def display_interactive_quiz(quiz_data: dict, prefix: str = "quiz"):
             st.session_state[answers_key][i] = user_answer
             
             if submitted:
-                sample = question.get('sample_answer', question.get('correct_answer', ''))
-                if sample:
-                    st.info(f"📝 **Sample Answer:** {sample}")
+                eval_key = f"{prefix}_eval_{i}"
+                evaluation = st.session_state.get(eval_key)
+                if evaluation and evaluation.get("success"):
+                    ai_score = evaluation.get("score", 0)
+                    is_correct = evaluation.get("is_correct", False)
+                    feedback = evaluation.get("feedback", "")
+                    if ai_score >= 80:
+                        st.success(f"✅ **Score: {ai_score}/100** — {feedback}")
+                    elif ai_score >= 50:
+                        st.warning(f"⚠️ **Score: {ai_score}/100** — {feedback}")
+                    else:
+                        st.error(f"❌ **Score: {ai_score}/100** — {feedback}")
+                elif evaluation and not evaluation.get("success"):
+                    st.error(f"⚠️ Evaluation error: {evaluation.get('feedback', 'Unknown error')}")
+                elif not user_answer:
+                    st.info("📝 No answer provided.")
+                else:
+                    st.info("⏳ Evaluating...")
         
         st.markdown("---")
     
@@ -269,22 +284,29 @@ def display_interactive_quiz(quiz_data: dict, prefix: str = "quiz"):
         if st.button("📩 Submit Quiz", key=f"{prefix}_submit", type="primary", use_container_width=True):
             st.session_state[submitted_key] = True
             
-            # Calculate score for MCQ and fill_blank
-            score = 0
-            total = 0
+            # Evaluate short answer questions via AI
             for i, question in enumerate(questions):
-                q_type = question.get('type', '')
-                if q_type in ('mcq', 'fill_blank'):
-                    total += question.get('points', 1)
-                    answer = st.session_state[answers_key].get(i, '')
-                    correct = question.get('correct_answer', '')
-                    if answer and correct:
-                        if q_type == 'mcq':
-                            if (answer == correct) or (correct in answer) or (answer in correct):
-                                score += question.get('points', 1)
-                        elif q_type == 'fill_blank':
-                            if answer.strip().lower() == correct.strip().lower():
-                                score += question.get('points', 1)
+                if question.get('type') == 'short_answer':
+                    user_ans = st.session_state[answers_key].get(i, '')
+                    sample = question.get('sample_answer', question.get('correct_answer', ''))
+                    eval_key = f"{prefix}_eval_{i}"
+                    if user_ans and sample:
+                        with st.spinner(f"🤖 AI is evaluating Question {i+1}..."):
+                            eval_result = make_api_request(
+                                "evaluate_short_answer",
+                                method="POST",
+                                data={
+                                    "question": question.get('question', ''),
+                                    "sample_answer": sample,
+                                    "student_answer": user_ans
+                                }
+                            )
+                            st.session_state[eval_key] = eval_result
+                    else:
+                        st.session_state[eval_key] = {
+                            "success": True, "score": 0,
+                            "is_correct": False, "feedback": "No answer provided."
+                        }
             
             st.rerun()
     else:
@@ -293,17 +315,25 @@ def display_interactive_quiz(quiz_data: dict, prefix: str = "quiz"):
         total = 0
         for i, question in enumerate(questions):
             q_type = question.get('type', '')
+            points = question.get('points', 1)
             if q_type in ('mcq', 'fill_blank'):
-                total += question.get('points', 1)
+                total += points
                 answer = st.session_state[answers_key].get(i, '')
                 correct = question.get('correct_answer', '')
                 if answer and correct:
                     if q_type == 'mcq':
                         if (answer == correct) or (correct in answer) or (answer in correct):
-                            score += question.get('points', 1)
+                            score += points
                     elif q_type == 'fill_blank':
                         if answer.strip().lower() == correct.strip().lower():
-                            score += question.get('points', 1)
+                            score += points
+            elif q_type == 'short_answer':
+                total += points
+                eval_key = f"{prefix}_eval_{i}"
+                evaluation = st.session_state.get(eval_key, {})
+                if evaluation.get('success'):
+                    ai_score = evaluation.get('score', 0)
+                    score += round(points * ai_score / 100, 1)
         
         if total > 0:
             pct = int((score / total) * 100)
