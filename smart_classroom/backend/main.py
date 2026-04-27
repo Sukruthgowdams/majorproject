@@ -18,13 +18,20 @@ from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
 
 from backend.api.routes import router
+from backend.auth.auth_routes import auth_router
+from backend.controllers.dashboard_controller import dashboard_router
+from backend.controllers.user_controller import user_router
+from backend.controllers.assignment_controller import assignment_router
+from backend.controllers.submission_controller import submission_router
+from backend.controllers.notes_controller import notes_router
+from backend.controllers.chat_controller import chat_router
 from backend.config.settings import settings
 
 # Create FastAPI app
 app = FastAPI(
     title="Smart Classroom Management System",
-    description="AI-powered classroom management with multi-agent architecture and RAG",
-    version="1.0.0",
+    description="AI-powered classroom management with multi-agent architecture, RAG, and RBAC",
+    version="2.0.0",
     docs_url="/docs",
     redoc_url="/redoc"
 )
@@ -45,6 +52,13 @@ app.add_middleware(
 
 # Include API routes
 app.include_router(router, prefix="/api/v1", tags=["Smart Classroom"])
+app.include_router(auth_router, prefix="/api/v1", tags=["Authentication"])
+app.include_router(dashboard_router, prefix="/api/v1", tags=["Dashboards"])
+app.include_router(user_router, prefix="/api/v1", tags=["Admin – User Management"])
+app.include_router(assignment_router, prefix="/api/v1", tags=["Assignments"])
+app.include_router(submission_router, prefix="/api/v1", tags=["Submissions"])
+app.include_router(notes_router,      prefix="/api/v1", tags=["Notes"])
+app.include_router(chat_router,       prefix="/api/v1", tags=["AI Chat"])
 
 
 @app.get("/")
@@ -70,6 +84,14 @@ async def startup_event():
     print(f"LLM Model: {settings.llm_model}")
     print("=" * 60)
     
+    # Seed the default admin account
+    try:
+        from backend.utils.sqlite_client import get_supabase_client
+        db = get_supabase_client()
+        db.seed_default_admin()
+    except Exception as e:
+        print(f"[WARN] Failed to seed admin account: {e}")
+
     # Pre-load RAG system so first request doesn't timeout
     print("[INFO] Pre-loading RAG system (embedding model + FAISS index)...")
     try:

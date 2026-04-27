@@ -8,6 +8,52 @@ from datetime import datetime
 from enum import Enum
 
 
+class UserRole(str, Enum):
+    STUDENT = "student"
+    TEACHER = "teacher"
+    ADMIN = "admin"
+
+
+class UserStatus(str, Enum):
+    ACTIVE = "active"
+    DISABLED = "disabled"
+
+
+class LoginRequest(BaseModel):
+    email: str = Field(..., description="User email")
+    password: str = Field(..., description="User password")
+    role: UserRole = Field(..., description="Role to log in as")
+
+
+class LoginResponse(BaseModel):
+    success: bool
+    token: Optional[str] = None
+    user: Optional[Dict[str, Any]] = None
+    message: str
+
+
+class CreateUserRequest(BaseModel):
+    name: str = Field(..., min_length=1, description="Full name")
+    email: str = Field(..., description="Email address")
+    password: str = Field(..., min_length=6, description="Password (min 6 chars)")
+    role: UserRole = Field(..., description="User role")
+    branch: Optional[str] = Field(None, description="Branch (students and teachers)")
+    academic_year: Optional[str] = Field(None, description="Academic year (students only)")
+    teacher_id: Optional[str] = Field(None, description="Assigned teacher's teacher_id (students only, e.g. TIT001)")
+
+
+class UpdateUserRequest(BaseModel):
+    name: Optional[str] = None
+    email: Optional[str] = None
+    password: Optional[str] = Field(None, min_length=6)
+    role: Optional[UserRole] = None
+    status: Optional[UserStatus] = None
+    srn_number: Optional[str] = None
+    branch: Optional[str] = None
+    academic_year: Optional[str] = None
+    teacher_id: Optional[str] = None
+
+
 class AgentAction(str, Enum):
     """Available agent actions."""
     GENERATE_NOTES = "generate_notes"
@@ -52,13 +98,6 @@ class QuizRequest(BaseModel):
         description="Types of questions to include"
     )
     material_id: Optional[str] = Field(None, description="Base material ID")
-
-
-class ShortAnswerEvalRequest(BaseModel):
-    """Schema for AI-based short answer evaluation."""
-    question: str = Field(..., description="The quiz question")
-    sample_answer: str = Field(..., description="The expected/sample answer")
-    student_answer: str = Field(..., description="The student's submitted answer")
 
 
 class EngagementEvent(BaseModel):
@@ -139,3 +178,80 @@ class OrchestratorDecision(BaseModel):
     params: Dict[str, Any] = Field(..., description="Parameters for the action")
     confidence: float = Field(..., ge=0.0, le=1.0, description="Decision confidence")
     reasoning: Optional[str] = Field(None, description="Reasoning for decision")
+
+
+class ShortAnswerEvalRequest(BaseModel):
+    """Schema for short-answer evaluation by the evaluation agent."""
+    question: str = Field(..., description="The quiz question")
+    sample_answer: str = Field(..., description="The expected / model answer")
+    student_answer: str = Field(..., description="The student's submitted answer")
+
+
+class FullQuizEvalRequest(BaseModel):
+    """Schema for evaluating an entire quiz submission."""
+    topic: str = Field(..., description="Quiz topic")
+    questions: List[Dict[str, Any]] = Field(
+        ..., description="List of question dicts with keys: question, correct_answer, points"
+    )
+    student_answers: List[str] = Field(..., description="Student answers in question order")
+
+
+# ──────────────────────── Teacher Assignments ────────────────────────
+
+class AssignmentType(str, Enum):
+    MANUAL = "manual"
+    QUIZ   = "quiz"
+
+
+class TeacherAssignmentCreate(BaseModel):
+    """
+    Unified payload for creating an assignment (manual or quiz).
+    teacher_id is always injected from the JWT — never from the body.
+    """
+    title: str            = Field(..., min_length=1, max_length=200)
+    type: AssignmentType  = Field(default=AssignmentType.MANUAL)
+    description: str      = Field(default="", description="Instructions (required for manual)")
+    quiz_data: Optional[str]         = Field(None, description="JSON-serialised quiz questions (required for quiz)")
+    notes_reference: Optional[str]   = Field(None, description="Note title / topic used for quiz generation")
+    due_date: str         = Field(..., description="Due date YYYY-MM-DD")
+    marks: int            = Field(default=0, ge=0, description="Total marks for this assignment")
+
+
+class TeacherAssignment(BaseModel):
+    """Response schema for a teacher assignment."""
+    id: str
+    teacher_id: str
+    title: str
+    type: str
+    description: Optional[str] = None
+    quiz_data: Optional[str]   = None
+    notes_reference: Optional[str] = None
+    due_date: str
+    marks: int = 0
+    created_at: str
+
+
+# ──────────────────────── Submissions ────────────────────────
+
+class SubmitAssignmentRequest(BaseModel):
+    """Student submits a manual answer or quiz answers."""
+    assignment_id: str  = Field(..., description="ID of the teacher_assignment being submitted")
+    answer_text: str    = Field(default="", description="Free-text answer for manual assignments")
+    quiz_answers: Optional[List[str]] = Field(
+        None, description="Ordered list of student answers for quiz assignments"
+    )
+
+
+class SubmissionResult(BaseModel):
+    """What the student (or teacher) sees after evaluation."""
+    submission_id: str
+    assignment_id: str
+    assignment_title: str
+    assignment_type: str
+    marks_obtained: float
+    max_marks: int
+    percentage: float
+    grade: str
+    feedback: str
+    status: str
+    submitted_at: str

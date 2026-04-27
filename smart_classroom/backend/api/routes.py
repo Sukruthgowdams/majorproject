@@ -12,6 +12,7 @@ from backend.models.schemas import (
     QuestionRequest,
     QuizRequest,
     ShortAnswerEvalRequest,
+    FullQuizEvalRequest,
     EngagementEvent,
     AgentResponse,
     NoteResponse,
@@ -458,6 +459,35 @@ async def evaluate_short_answer(
             "is_correct": False,
             "feedback": f"Evaluation failed: {str(e)}"
         }
+
+
+@router.post("/evaluate_quiz", response_model=dict)
+async def evaluate_quiz(
+    request: FullQuizEvalRequest,
+    token: str = Depends(verify_token)
+):
+    """
+    Evaluate a full quiz submission using the Evaluation Agent.
+
+    Args:
+        request: Topic, list of questions (with correct answers & points), and student answers.
+
+    Returns:
+        Per-question feedback, total score, grade, strengths, and improvement areas.
+    """
+    try:
+        from backend.agents.evaluation_agent import get_evaluation_agent
+        agent = get_evaluation_agent()
+        result = agent.evaluate(
+            topic=request.topic,
+            questions=request.questions,
+            student_answers=request.student_answers,
+        )
+        return result
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return {"success": False, "error": str(e)}
 
 
 @router.get("/health")

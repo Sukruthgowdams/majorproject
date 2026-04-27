@@ -24,6 +24,11 @@ class Settings(BaseSettings):
     # API Security
     api_token: str = "default-dev-token"
     
+    # JWT Configuration
+    jwt_secret_key: str = "smart-classroom-jwt-secret-key-change-in-production"
+    jwt_algorithm: str = "HS256"
+    jwt_expiration_hours: int = 24
+    
     # Application Settings
     environment: str = "development"
     debug: bool = True

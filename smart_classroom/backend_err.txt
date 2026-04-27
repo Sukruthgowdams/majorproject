@@ -1,0 +1,11 @@
+INFO:     Will watch for changes in these directories: ['C:\\Users\\FBXN68\\Desktop\\major pr original\\majorproject\\smart_classroom']
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:     Started reloader process [29500] using StatReload
+INFO:     Started server process [25420]
+INFO:     Waiting for application startup.
+You try to use a model that was created with version 2.4.0.dev0, however, your version is 2.3.1. This might cause unexpected behavior or errors. In that case, try to update to the latest version.
+
+
+
+<All keys matched successfully>
+INFO:     Application startup complete.

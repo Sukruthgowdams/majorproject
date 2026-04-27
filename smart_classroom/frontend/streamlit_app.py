@@ -1,278 +1,238 @@
 """
-Smart Classroom Management System - Streamlit Frontend
-Main application with navigation and session management.
+Smart Classroom Management System – Streamlit Frontend
+Authentication, role-based dashboards, and RBAC enforcement.
 """
 
-import streamlit as st
-import requests
-from typing import Dict, Any
-import os
+import sys
 from pathlib import Path
 
-# Configuration
-API_BASE_URL = os.getenv("API_BASE_URL", "http://localhost:8000/api/v1")
-API_TOKEN = os.getenv("API_TOKEN", "default-dev-token")
+_project_root = str(Path(__file__).parent.parent)
+if _project_root not in sys.path:
+    sys.path.insert(0, _project_root)
 
-# Page configuration
+import streamlit as st
+import os
+import uuid
+import json
+import time
+
+from frontend.api_client import api_request
+
+API_BASE_URL = os.getenv("API_BASE_URL", "http://localhost:8000/api/v1")
+
 st.set_page_config(
     page_title="Smart Classroom",
     page_icon="🎓",
     layout="wide",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="expanded",
 )
 
-# Custom CSS for better styling
 st.markdown("""
 <style>
     .main-header {
-        font-size: 2.5rem;
-        font-weight: bold;
-        color: #1f77b4;
-        text-align: center;
-        margin-bottom: 2rem;
+        font-size: 2.5rem; font-weight: bold; color: #1f77b4;
+        text-align: center; margin-bottom: 1.5rem;
     }
-    .stButton>button {
-        width: 100%;
-        background-color: #1f77b4;
-        color: white;
-        border-radius: 5px;
-        padding: 0.5rem 1rem;
-        font-weight: bold;
+    .role-badge {
+        display: inline-block; padding: 4px 12px; border-radius: 12px;
+        font-size: 0.85rem; font-weight: 600; color: #fff;
     }
-    .stButton>button:hover {
-        background-color: #145a8a;
-    }
-    .success-box {
-        padding: 1rem;
-        background-color: #d4edda;
-        border-left: 4px solid #28a745;
-        border-radius: 4px;
-        margin: 1rem 0;
-    }
-    .error-box {
-        padding: 1rem;
-        background-color: #f8d7da;
-        border-left: 4px solid #dc3545;
-        border-radius: 4px;
-        margin: 1rem 0;
-    }
-    .info-box {
-        padding: 1rem;
-        background-color: #d1ecf1;
-        border-left: 4px solid #17a2b8;
-        border-radius: 4px;
-        margin: 1rem 0;
-    }
+    .role-student  { background: #28a745; }
+    .role-teacher  { background: #007bff; }
+    .role-admin    { background: #dc3545; }
 </style>
 """, unsafe_allow_html=True)
 
 
-# Initialize session state
-if "authenticated" not in st.session_state:
-    st.session_state.authenticated = True  # Mock authentication
-    st.session_state.user_id = "student_001"
-    st.session_state.session_id = "session_" + str(hash(st.session_state.user_id))
-    st.session_state.api_token = API_TOKEN
+# ─────────────── File-based persistent session store ───────────────
+# Survives both page refreshes AND Streamlit server restarts.
+
+_SESSION_FILE = Path(__file__).parent.parent / "data" / ".sessions.json"
 
 
-def make_api_request(endpoint: str, method: str = "GET", data: Dict[str, Any] = None) -> Dict[str, Any]:
-    """
-    Make an API request to the backend.
-    
-    Args:
-        endpoint: API endpoint (without base URL)
-        method: HTTP method
-        data: Request payload
-        
-    Returns:
-        Response data
-    """
-    url = f"{API_BASE_URL}/{endpoint.lstrip('/')}"
-    headers = {"x-api-token": st.session_state.api_token}
-    
+def _read_store() -> dict:
     try:
-        if method == "GET":
-            response = requests.get(url, headers=headers, timeout=30)
-        elif method == "POST":
-            response = requests.post(url, json=data, headers=headers, timeout=30)
-        else:
-            return {"success": False, "error": f"Unsupported method: {method}"}
-        
-        response.raise_for_status()
-        return response.json()
-    
-    except requests.exceptions.ConnectionError:
-        return {
-            "success": False,
-            "error": "Cannot connect to backend. Please ensure the backend server is running."
-        }
-    except requests.exceptions.Timeout:
-        return {"success": False, "error": "Request timed out"}
-    except requests.exceptions.HTTPError as e:
-        return {"success": False, "error": f"HTTP error: {e}"}
-    except Exception as e:
-        return {"success": False, "error": str(e)}
+        if _SESSION_FILE.exists():
+            return json.loads(_SESSION_FILE.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        pass
+    return {}
 
+
+def _write_store(store: dict):
+    _SESSION_FILE.parent.mkdir(parents=True, exist_ok=True)
+    _SESSION_FILE.write_text(json.dumps(store), encoding="utf-8")
+
+
+def _save_persistent_session(token: str, user: dict, role: str):
+    """Persist session to disk and put the session ID in the URL."""
+    store = _read_store()
+    sid = uuid.uuid4().hex[:12]
+    store[sid] = {
+        "token": token,
+        "user": user,
+        "role": role,
+        "created_at": time.time(),
+    }
+    _write_store(store)
+    st.query_params["sid"] = sid
+
+
+def _restore_persistent_session() -> bool:
+    """Restore auth state from the file-backed session store. Returns True on success."""
+    sid = st.query_params.get("sid")
+    if not sid:
+        return False
+
+    store = _read_store()
+    entry = store.get(sid)
+    if not entry:
+        st.query_params.clear()
+        return False
+
+    token = entry["token"]
+    try:
+        import jwt as pyjwt
+        from backend.config.settings import settings
+
+        payload = pyjwt.decode(
+            token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm]
+        )
+        if payload.get("exp", 0) < time.time():
+            store.pop(sid, None)
+            _write_store(store)
+            st.query_params.clear()
+            return False
+    except Exception:
+        store.pop(sid, None)
+        _write_store(store)
+        st.query_params.clear()
+        return False
+
+    st.session_state.authenticated = True
+    st.session_state.token = token
+    st.session_state.user = entry["user"]
+    st.session_state.role = entry["role"]
+    return True
+
+
+def _clear_persistent_session():
+    """Remove session from disk and clear the URL parameter."""
+    sid = st.query_params.get("sid")
+    if sid:
+        store = _read_store()
+        store.pop(sid, None)
+        _write_store(store)
+    st.query_params.clear()
+
+
+# ───────────────────────── Session helpers ─────────────────────────
+
+def init_session():
+    for key, default in [
+        ("authenticated", False),
+        ("token", None),
+        ("user", None),
+        ("role", None),
+    ]:
+        if key not in st.session_state:
+            st.session_state[key] = default
+
+    if not st.session_state.authenticated:
+        _restore_persistent_session()
+
+
+def logout():
+    _clear_persistent_session()
+    for key in ["authenticated", "token", "user", "role"]:
+        st.session_state[key] = None
+    st.session_state.authenticated = False
+    st.rerun()
+
+
+# ───────────────────────── Login page ─────────────────────────
+
+def show_login():
+    st.markdown('<div class="main-header">🎓 Smart Classroom</div>', unsafe_allow_html=True)
+    st.markdown("<h3 style='text-align:center;'>Sign in to your account</h3>", unsafe_allow_html=True)
+
+    col_l, col_c, col_r = st.columns([1, 2, 1])
+    with col_c:
+        role = st.selectbox("Login as", ["Student", "Teacher", "Admin"], index=0)
+        email = st.text_input("Email")
+        password = st.text_input("Password", type="password")
+
+        if st.button("Login", use_container_width=True):
+            if not email or not password:
+                st.error("Please enter both email and password.")
+                return
+
+            resp = api_request(
+                "auth/login",
+                method="POST",
+                data={"email": email, "password": password, "role": role.lower()},
+                auth=False,
+            )
+
+            if resp.get("success"):
+                st.session_state.authenticated = True
+                st.session_state.token = resp["token"]
+                st.session_state.user = resp["user"]
+                st.session_state.role = resp["user"]["role"]
+                _save_persistent_session(resp["token"], resp["user"], resp["user"]["role"])
+                st.success(resp.get("message", "Login successful!"))
+                st.rerun()
+            else:
+                st.error(resp.get("error", "Login failed"))
+
+        st.markdown("---")
+        st.caption("Default admin credentials: **admin@system.com** / **admin123**")
+
+
+# ───────────────────────── Sidebar ─────────────────────────
+
+def render_sidebar():
+    user = st.session_state.user
+    role = user["role"]
+    badge_cls = f"role-{role}"
+
+    st.sidebar.markdown("# 🎓 Smart Classroom")
+    st.sidebar.markdown(
+        f'**{user["name"]}** <span class="role-badge {badge_cls}">{role.upper()}</span>',
+        unsafe_allow_html=True,
+    )
+    st.sidebar.markdown(f'_{user["email"]}_')
+    st.sidebar.markdown("---")
+
+    if st.sidebar.button("🚪 Logout", use_container_width=True):
+        logout()
+
+
+# ───────────────────────── Route guard ─────────────────────────
 
 def main():
-    """Main application."""
-    
-    # Sidebar navigation
-    st.sidebar.markdown("# 🎓 Smart Classroom")
-    st.sidebar.markdown("---")
-    
-    # Navigation menu
-    page = st.sidebar.radio(
-        "Navigation",
-        [
-            "🏠 Home",
-            "💬 AI Chatbot",
-            "📝 Notes",
-            "📊 Quizzes",
-            "📈 Analytics",
-            "⚙️ Admin"
-        ]
-    )
-    
-    st.sidebar.markdown("---")
-    st.sidebar.markdown(f"**User:** {st.session_state.user_id}")
-    st.sidebar.markdown(f"**Session:** {st.session_state.session_id[:20]}...")
-    
-    # Page routing
-    if page == "🏠 Home":
-        show_home()
-    elif page == "💬 AI Chatbot":
-        show_chatbot()
-    elif page == "📝 Notes":
-        show_notes()
-    elif page == "📊 Quizzes":
-        show_quizzes()
-    elif page == "📈 Analytics":
-        show_analytics()
-    elif page == "⚙️ Admin":
-        show_admin()
+    init_session()
 
+    if not st.session_state.authenticated:
+        show_login()
+        return
 
-def show_home():
-    """Home page."""
-    st.markdown('<div class="main-header">🎓 Smart Classroom Management System</div>', unsafe_allow_html=True)
-    
-    st.markdown("""
-    ### Welcome to the AI-Powered Smart Classroom!
-    
-    This system uses advanced AI and multi-agent architecture to enhance your learning experience.
-    
-    #### 🌟 Features:
-    
-    - **💬 AI Chatbot**: Ask questions and get instant answers using RAG (Retrieval-Augmented Generation)
-    - **📝 Smart Notes**: Automatically generate structured notes from course materials
-    - **📊 Quiz Generator**: Create custom quizzes on any topic with various question types
-    - **📈 Analytics**: Track your engagement and learning progress
-    - **⚙️ Admin Tools**: Upload materials and manage content
-    
-    #### 🤖 Multi-Agent System:
-    
-    Our system uses 5 specialized AI agents:
-    1. **Note Agent** - Generates structured notes
-    2. **Doubt Agent** - Answers your questions
-    3. **Quiz Agent** - Creates assessments
-    4. **Summary Agent** - Summarizes sessions
-    5. **Engagement Agent** - Tracks your progress
-    
-    #### 🚀 Get Started:
-    
-    Use the sidebar to navigate to different features!
-    """)
-    
-    # Quick stats
-    col1, col2, col3 = st.columns(3)
-    
-    with col1:
-        st.metric("📝 Notes Generated", "0", help="Total notes created")
-    
-    with col2:
-        st.metric("❓ Questions Asked", "0", help="Total questions answered")
-    
-    with col3:
-        st.metric("📊 Quizzes Taken", "0", help="Total quizzes completed")
-    
-    # System status
-    st.markdown("---")
-    st.markdown("### 🔧 System Status")
-    
-    # Check backend health
-    health = make_api_request("health")
-    
-    if health.get("status") == "healthy":
-        st.markdown('<div class="success-box">✅ Backend is running and healthy</div>', unsafe_allow_html=True)
+    render_sidebar()
+
+    role = st.session_state.role
+
+    if role == "student":
+        from frontend.dashboards.student_dashboard import render_student_dashboard
+        render_student_dashboard()
+    elif role == "teacher":
+        from frontend.dashboards.teacher_dashboard import render_teacher_dashboard
+        render_teacher_dashboard()
+    elif role == "admin":
+        from frontend.dashboards.admin_dashboard import render_admin_dashboard
+        render_admin_dashboard()
     else:
-        st.markdown('<div class="error-box">❌ Backend is not responding. Please start the backend server.</div>', unsafe_allow_html=True)
-        st.code("python backend/main.py", language="bash")
-
-
-def show_chatbot():
-    """AI Chatbot page."""
-    from frontend.pages.chatbot import render_chatbot
-    render_chatbot()
-
-
-def show_notes():
-    """Notes page."""
-    from frontend.pages.notes import render_notes
-    render_notes()
-
-
-def show_quizzes():
-    """Quizzes page."""
-    from frontend.pages.quizzes import render_quizzes
-    render_quizzes()
-
-
-def show_analytics():
-    """Analytics page."""
-    from frontend.pages.analytics import render_analytics
-    render_analytics()
-
-
-def show_admin():
-    """Admin page."""
-    st.markdown("## ⚙️ Admin Panel")
-    
-    st.markdown("""
-    ### Upload Course Materials
-    
-    Upload documents to be processed by the RAG system.
-    """)
-    
-    uploaded_file = st.file_uploader(
-        "Choose a file",
-        type=["txt", "pdf", "docx", "md"],
-        help="Upload course materials for AI processing"
-    )
-    
-    if uploaded_file:
-        st.success(f"File uploaded: {uploaded_file.name}")
-        
-        if st.button("Process File"):
-            with st.spinner("Processing..."):
-                # In a real system, you'd send this to the backend
-                st.success("File processed successfully!")
-                st.info("Run the ingestion script to add this to the RAG system:")
-                st.code(f"python backend/rag/ingest.py --file data/course_materials/{uploaded_file.name}", language="bash")
-    
-    st.markdown("---")
-    
-    st.markdown("### 🔧 System Configuration")
-    
-    col1, col2 = st.columns(2)
-    
-    with col1:
-        st.text_input("API Base URL", value=API_BASE_URL, disabled=True)
-        st.text_input("User ID", value=st.session_state.user_id, disabled=True)
-    
-    with col2:
-        st.text_input("Session ID", value=st.session_state.session_id, disabled=True)
-        st.text_input("API Token", value="*" * 20, type="password", disabled=True)
+        st.error("Unknown role. Please log in again.")
+        logout()
 
 
 if __name__ == "__main__":
